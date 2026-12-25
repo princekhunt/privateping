@@ -8,6 +8,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe, require_http_methods
 
 from chat.models import Friends, Keys, UserProfile
+from chat.tools import are_friends
 from registration import pow as proof_of_work
 from registration.forms import SignUpForm, username_validator
 from registration.models import facts, user_type
@@ -196,15 +197,30 @@ def UsernameCheck(request):
         username_validator(username)
     except Exception:
         valid = False
-    exists = UserProfile.objects.filter(username=username).exists()
+    target = UserProfile.objects.filter(username=username).first()
+    exists = target is not None
     user_self = bool(exists and request.user.is_authenticated and request.user.username == username)
-    return JsonResponse({
+    data = {
         "status": "ok",
         "available": not exists and valid and 5 <= len(username) <= 20,
         "valid": valid,
         "exists": exists,
         "self": user_self,
-    })
+    }
+    if request.user.is_authenticated:
+        already_friends = False
+        pending = False
+        if exists and not user_self:
+            me = UserProfile.objects.filter(user=request.user).first()
+            if me is not None:
+                if are_friends(me, target):
+                    already_friends = True
+                elif Friends.objects.filter(user=me, friend=target).exists() or \
+                        Friends.objects.filter(user=target, friend=me).exists():
+                    pending = True
+        data["already_friends"] = already_friends
+        data["pending"] = pending
+    return JsonResponse(data)
 
 
 @never_cache
