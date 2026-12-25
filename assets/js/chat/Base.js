@@ -52,9 +52,11 @@ function markActiveFriend() {
         $.getJSON("/api/check_username/", { username: username }).done(function (r) {
           if (mine !== seq) return;
           if (r.status !== "ok") { setStatus("Couldn't check right now, try again.", false); return; }
-          if (r.exists && !r.self) setStatus("✓ User found", true);
-          else if (r.self) setStatus("That's you!", false);
-          else setStatus("No user with this username", false);
+          if (r.self) setStatus("That's you!", false);
+          else if (!r.exists) setStatus("No user with this username", false);
+          else if (r.already_friends) setStatus("You are already friends with " + username, false);
+          else if (r.pending) setStatus("A friend request is already pending", false);
+          else setStatus("✓ User found", true);
         }).fail(function () { setStatus("Couldn't check right now, try again.", false); });
       }, 250);
     });

@@ -173,6 +173,44 @@ class FriendshipViewTests(TestCase):
         self.client.force_login(self.alice_u)
         self.assertFalse(self.client.get("/api/room?user=bob_attacker").json()["status"])
 
+    def test_check_username_reports_already_friends(self):
+        self.client.force_login(self.alice_u)
+        data = self.client.get("/api/check_username/", {"username": "carol_friend"}).json()
+        self.assertTrue(data["exists"])
+        self.assertTrue(data["already_friends"])
+        self.assertFalse(data["pending"])
+
+    def test_check_username_reports_pending_request(self):
+        Friends.objects.create(user=self.bob, friend=self.alice, accepted=True)
+        Friends.objects.create(user=self.alice, friend=self.bob, accepted=False)
+        self.client.force_login(self.bob_u)
+        data = self.client.get("/api/check_username/", {"username": "alice_victim"}).json()
+        self.assertFalse(data["already_friends"])
+        self.assertTrue(data["pending"])
+        self.client.force_login(self.alice_u)
+        data = self.client.get("/api/check_username/", {"username": "bob_attacker"}).json()
+        self.assertFalse(data["already_friends"])
+        self.assertTrue(data["pending"])
+
+    def test_check_username_reports_non_friend_as_neither(self):
+        self.client.force_login(self.alice_u)
+        data = self.client.get("/api/check_username/", {"username": "bob_attacker"}).json()
+        self.assertTrue(data["exists"])
+        self.assertFalse(data["already_friends"])
+        self.assertFalse(data["pending"])
+
+    def test_check_username_logged_out_omits_relationship(self):
+        data = self.client.get("/api/check_username/", {"username": "carol_friend"}).json()
+        self.assertTrue(data["exists"])
+        self.assertNotIn("already_friends", data)
+        self.assertNotIn("pending", data)
+
+    def test_add_friend_already_friends_shows_message(self):
+        self.client.force_login(self.alice_u)
+        r = self.client.post("/addfriend/carol_friend", follow=True)
+        self.assertContains(r, "You and carol_friend are already friends.")
+        self.assertEqual(Friends.objects.filter(user=self.alice, friend=self.carol).count(), 1)
+
 
 class RelayTests(TransactionTestCase):
     def setUp(self):
